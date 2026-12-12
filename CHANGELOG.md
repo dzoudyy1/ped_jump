@@ -1,5 +1,9 @@
 # Ped Jump changelog
 
+## 2.0.2
+
+Raised standing, sprint and seated dog jump targets to 0.72 m, 1.04 m and 0.62 m. Compensate for lost upward velocity during ascent. Keep the existing horizontal correction and faster descent.
+
 ## 2.0.1
 
 Added `/k9sitjump` for stationary DWX dogs. Lowered flat dog jumps to 0.55 m at rest and 0.85 m at full sprint. After the apex, gravity increases to 1.65 times normal during powered dog jumps. Horizontal speed correction remains active until contact.

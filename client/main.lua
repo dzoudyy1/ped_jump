@@ -455,6 +455,13 @@ local function airSpeed(a,pos,t,vel)
     local target=v*(1+a.trim/math.max(speed,0.001))
     -- GTA already applies 1 g. Integrate only the extra downward acceleration.
     local vz=vel.z
+    -- Recover upward speed lost to animation damping, never restart an ended ascent.
+    if vz>0.1 and t<a.apex and pos.z>a.originZ and dt>0 and dt<0.1
+        and airborne(a.ped) and not IsEntityInWater(a.ped) and not HasEntityCollidedWithAnything(a.ped) then
+        local expected=a.lift-GRAVITY*t
+        local limit=math.sqrt(math.max(0,a.lift*a.lift-2*GRAVITY*(pos.z-a.originZ)))
+        vz=math.max(vz,math.min(expected,limit))
+    end
     if vz<0 and dt>0 and dt<0.1 and airborne(a.ped) and not IsEntityInWater(a.ped) then
         vz=vz-GRAVITY*(a.fallScale-1)*math.min(dt,-vz/GRAVITY)
     end
@@ -945,6 +952,8 @@ end
 
 -- Older installations keep their config.lua. Use the same defaults there.
 local dogTuning=Config.DogJump or {}
+-- Isolate the new arc from 2.0.1 defaults retained by the updater.
+local arc=dogTuning.Arc or {}
 local fallScale=math.max(1,math.min(3,dogTuning.FallGravity or 1.65))
 local function dogFlight(rise,height)
     if height>rise then return nil end
@@ -959,7 +968,7 @@ local function dogJump(a)
     ratio = math.max(0.0, math.min(1.0, ratio))
     a.sprint = a.shift or ratio > 0.35
     -- Stejná výška pro všechna plemena. Shift sám psa nerozběhne.
-    local runHeight = (dogTuning.Height or 0.55)*(1-ratio)+(dogTuning.Sprint or 0.85)*ratio
+    local runHeight = (arc.Height or 0.72)*(1-ratio)+(arc.Sprint or 1.04)*ratio
     requestClip(a)
     a.stride=ratio
     a.landMs=math.floor(230-115*ratio)
@@ -978,7 +987,7 @@ local function dogJump(a)
         if #forward<0.01 then return end
         a.launchDir=forward/#forward
         a.entryVelocity=a.launchDir*(dogTuning.SitSpeed or 1.85)
-        runHeight=dogTuning.SitHeight or 0.48
+        runHeight=arc.SitHeight or 0.62
     elseif wish then
         local minSpeed=math.max(0,Config.BoundSpeed or 3.9)
         a.launchDir=wish
@@ -1205,7 +1214,7 @@ end
 
 local function jumpPressed(seated)
     seated = seated == true
-    log('K9 v2.0.1: přijat požadavek na skok.')
+    log('K9 v2.0.2: přijat požadavek na skok.')
     local p = PlayerPedId()
     if not DoesEntityExist(p) or IsPedInAnyVehicle(p, true) then return end
     local model = GetEntityModel(p)

@@ -8,9 +8,9 @@ local smallDog = gallop('pug')
 
 Config = {
     DogJump = {
-        Height = 0.55, Sprint = 0.85, -- Target height in metres
+        Arc = { Height = 0.72, Sprint = 1.04, SitHeight = 0.62 }, -- Target height in metres
         FallGravity = 1.65, -- Gravity multiplier after the apex
-        SitHeight = 0.48, SitSpeed = 1.85, -- metres and m/s
+        SitSpeed = 1.85, -- m/s
     },
     GatherMs = 110, -- krátké přikrčení, ve sprintu se zkrátí
     BoundSpeed = 3.9, -- minimální rychlost šikmého odrazu s drženým směrem (m/s)
