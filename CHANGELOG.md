@@ -1,5 +1,9 @@
 # Ped Jump changelog
 
+## 2.0.3
+
+Recover lost vertical motion when the dog stays grounded after takeoff. Check overhead clearance and limit vertical corrections to ascent. Run `k9test` in F8 to report target height, measured peak, assisted frames and clearance. Set `Config.DogJump.RecoverLift = false` to disable the correction.
+
 ## 2.0.2
 
 Raised standing, sprint and seated dog jump targets to 0.72 m, 1.04 m and 0.62 m. Compensate for lost upward velocity during ascent. Keep the existing horizontal correction and faster descent.

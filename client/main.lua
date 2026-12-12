@@ -1044,7 +1044,12 @@ local function dogJump(a)
         local time = dogFlight(rise,height)
         if plan.top.z-scene.feet.z+0.055>rise or not time or along*time<scene.distance then plan=nil end
     end
-    local ceiling = readProbe(startProbe(p, head, head + UP * rise, radius))
+    local top=head+UP*rise
+    local roof=startProbe(p,head,top,radius)
+    local sweep=startProbe(p,top,top+a.entryVelocity*math.sqrt(2*rise/GRAVITY),radius)
+    local ceiling=readProbe(roof)
+    local overhead=readProbe(sweep)
+    local clearArc=ceiling and not ceiling.hit and overhead and not overhead.hit
     if not canLaunch(a) then return end
     if ceiling and ceiling.hit then
         log('K9: nad hlavou je překážka.')
@@ -1089,6 +1094,10 @@ local function dogJump(a)
     a.lift,a.apex=speed,apexTime
     local started = GetGameTimer()
     local peak, assisted = 0.0, false
+    local liftCount=0
+    local lastTime=0
+    local recover=clearArc and dogTuning.RecoverLift~=false
+        and #flat(start-origin)<0.35 and math.abs(start.z-origin.z)<0.1
     -- Od prvního snímku jediný šikmý odraz. Sestup řídí gravitace.
     SetEntityVelocity(p,horizontal.x,horizontal.y,speed)
     while elapsed(started) < 1800 do
@@ -1098,6 +1107,26 @@ local function dogJump(a)
         local dz = pos.z - start.z
         local t = elapsed(started) / 1000.0
         local vel = GetEntityVelocity(p)
+        -- A grounded movement task can consume the whole Z impulse before
+        -- IsEntityInAir becomes true. Check actual travel against the launch arc.
+        local dt=t-lastTime
+        lastTime=t
+        local contact=HasEntityCollidedWithAnything(p)
+        if not maintain or t>=apexTime or dt>0.10 or dz< -0.035
+            or IsEntityInWater(p) or (contact and (flew or dz>0.04 or t>0.08))
+            or (flew and dz<peak-0.045) then recover=false end
+        if recover and dt>0 then
+            local expected=speed*t-0.5*GRAVITY*t*t
+            local gap=expected-dz
+            if gap>0.012 and vel.z<speed-GRAVITY*t+0.15 then
+                local step=math.min(gap,0.12,dt*(speed+0.6))
+                SetEntityCoordsNoOffset(p,pos.x,pos.y,pos.z+step,true,true,false)
+                pos=GetEntityCoords(p)
+                dz=pos.z-start.z
+                liftCount=liftCount+1
+                vel=vector3(vel.x,vel.y,math.max(vel.z,speed-GRAVITY*t))
+            end
+        end
         peak = math.max(peak, dz)
         -- Odraz končí při přechodu do sestupu. Při pádu nepouštět cval.
         if a.clip and a.clip.dwx then
@@ -1121,9 +1150,9 @@ local function dogJump(a)
         elseif a.clip then
             checkDogClip(a, t)
         end
-        local air = airborne(p)
+        local air = airborne(p) or (recover and dz>0.035)
         if air then flew = true end
-        if maintain and (air or (not flew and t<0.10)) then
+        if maintain and (air or recover or (not flew and t<0.10)) then
             maintain=airSpeed(a,pos,t,vel)
             if plan and plan.bench and runSpeed<0.3 and t>apexTime then
                 local u=math.min(1,(t-apexTime)/math.max(.04,a.flightTime-apexTime))
@@ -1149,6 +1178,9 @@ local function dogJump(a)
             SetEntityVelocity(p,horizontal.x,horizontal.y,speed)
         end
         if not flew and t>0.20 then break end
+    end
+    if a.report then
+        print(('[ped_jump 2.0.3] target=%.2fm peak=%.2fm liftFrames=%d clear=%s'):format(rise,peak,liftCount,tostring(clearArc)))
     end
     if not a.confirmed then log('K9: GTA nepotvrdilo animaci.') end
     log(('K9: naměřená výška %.2f m, asistence=%s'):format(peak, tostring(assisted)))
@@ -1212,9 +1244,9 @@ local function guardInput(a, letGameStart)
     end)
 end
 
-local function jumpPressed(seated)
+local function jumpPressed(seated,report)
     seated = seated == true
-    log('K9 v2.0.2: přijat požadavek na skok.')
+    log('K9 v2.0.3: přijat požadavek na skok.')
     local p = PlayerPedId()
     if not DoesEntityExist(p) or IsPedInAnyVehicle(p, true) then return end
     local model = GetEntityModel(p)
@@ -1229,7 +1261,7 @@ local function jumpPressed(seated)
     end
     if old then releaseClip(old) end
     local a = { ped = p, model = model, start = GetGameTimer(), frame = GetFrameCount(),
-        cooldown = Config.CooldownMs, physicsOnly = physicsOnly[modelKey(model)], held = not seated, seated = seated, busy = false }
+        cooldown = Config.CooldownMs, physicsOnly = physicsOnly[modelKey(model)], report = report==true, held = not seated, seated = seated, busy = false }
     current = a
     if not canLaunch(a) then
         -- GTA může odraz spustit ještě před callbackem. I tak dodržíme jeho cooldown.
@@ -1272,7 +1304,7 @@ RegisterCommand('k9test', function()
         GetEntityModel(p), tostring(IsEntityVisible(p)), GetEntityAlpha(p), tostring(IsPlayerControlOn(PlayerId())),
         tostring(IsEntityPositionFrozen(p)), tostring(HasCollisionLoadedAroundEntity(p)), tostring(uiOpen() or false),
         tostring(airborne(p)), tostring(traversing(p) or taskPending(p, JUMP_TASK) or taskPending(p, CLIMB_TASK))))
-    jumpPressed()
+    jumpPressed(false,true)
     if current then current.held = false end
 end, false)
 

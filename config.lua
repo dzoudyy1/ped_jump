@@ -8,6 +8,7 @@ local smallDog = gallop('pug')
 
 Config = {
     DogJump = {
+        RecoverLift = true, -- Assist a blocked vertical takeoff under a clear ceiling
         Arc = { Height = 0.72, Sprint = 1.04, SitHeight = 0.62 }, -- Target height in metres
         FallGravity = 1.65, -- Gravity multiplier after the apex
         SitSpeed = 1.85, -- m/s

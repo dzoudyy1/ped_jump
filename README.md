@@ -1,8 +1,8 @@
-# Ped Jump 2.0.2 · FiveM K9
+# Ped Jump 2.0.3 · FiveM K9
 
 Standalone client-side Lua resource for FiveM. Playable dogs can jump from a standstill or a run, clear low obstacles and swim at the surface. Other peds try native jumping or climbing first.
 
-Raised standing, sprint and seated dog jump targets to 0.72 m, 1.04 m and 0.62 m. Compensate for lost upward velocity during ascent. Keep the existing horizontal correction and faster descent.
+Recover lost vertical motion when the dog stays grounded after takeoff. Check overhead clearance and limit vertical corrections to ascent. Run `k9test` in F8 to report target height, measured peak, assisted frames and clearance. Set `Config.DogJump.RecoverLift = false` to disable the correction.
 
 ## Seated jump
 
