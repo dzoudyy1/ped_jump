@@ -41,3 +41,5 @@ Profiles cover Shepherds, Huskies, Retrievers, Rottweilers, Chop, Pugs, Poodles,
 Holding Shift sets forward speed at least as high as upward speed. Releasing W or turning sharply cancels speed recovery on landing.
 
 This version uses GTA clips and ships without custom YCD files.
+
+[Changelog](CHANGELOG.md)
