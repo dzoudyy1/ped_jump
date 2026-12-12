@@ -7,6 +7,7 @@ local retriever = gallop('retriever')
 local smallDog = gallop('pug')
 
 Config = {
+    DwxMotion = true, -- vlastní animace pouze pro dwxunit
     Swim = {
         Enabled = true,   -- Hráčští pedi bez plavání dostanou pomoc na hladině.
         Speed = 2.0, -- jediná rychlost plavání v m/s

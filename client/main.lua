@@ -305,6 +305,15 @@ for model, family in pairs(Config.Dogs) do
     physicsOnly[hash] = true
 end
 
+-- Vlastní klipy mají lokální rotace DWX bez přesunu kořene.
+local motionDict = 'dwx_k9_motion'
+local function motion(model,name)
+    if Config.DwxMotion ~= false and modelKey(model)==modelKey('dwxunit')
+        and DoesAnimDictExist(motionDict) then
+        return {dict=motionDict,clip=name,custom=true,dwx=true}
+    end
+end
+
 local function customClip(model, name)
     local dict = Config.CustomDictionaries[dogs[modelKey(model)]]
     if dict and DoesAnimDictExist(dict) then return {dict = dict, clip = name, custom = true} end
@@ -314,7 +323,7 @@ local function requestClip(a)
     local clip = animations[modelKey(a.model)]
     local family = dogs[modelKey(a.model)]
     if family and clip ~= false then
-        clip = customClip(a.model, a.sprint and 'k9_sprint' or 'k9_jump')
+        clip = motion(a.model,'k9_jump') or customClip(a.model, a.sprint and 'k9_sprint' or 'k9_jump')
             or clip or {dict = 'creatures@' .. family .. '@move', clip = 'gallop'}
     end
     if clip == nil then clip = Config.MovementAnimations[modelKey(GetPedMovementClipset(a.ped))] end
@@ -343,7 +352,7 @@ local function releaseClip(a)
     if a.played and samePed(a) and IsEntityPlayingAnim(a.ped, a.clip.dict, a.clip.clip, 3) then
         StopAnimTask(a.ped, a.clip.dict, a.clip.clip, 4.0)
     end
-    RemoveAnimDict(a.clip.dict)
+    if not a.clip.dwx then RemoveAnimDict(a.clip.dict) end
     a.clip = nil
 end
 
@@ -433,11 +442,17 @@ end
 -- Celotělový klip má běžet přes vrchol oblouku. Rychlostí přizpůsobíme
 -- jeden cyklus cvalu délce letu. Přerušený klip obnovíme nejvýše jednou.
 local function startDogClip(a)
+    if a.clip and a.clip.dwx and HasAnimDictLoaded(a.clip.dict)
+        and GetAnimDuration(a.clip.dict,a.clip.clip)<=0 then
+        RemoveAnimDict(a.clip.dict)
+        a.dwxFallback=true; a.clip={dict='creatures@rottweiler@move',clip='gallop'}
+        RequestAnimDict(a.clip.dict)
+    end
     local clip = a.clip
     if not clip or not HasAnimDictLoaded(clip.dict) then return false end
     local duration = GetAnimDuration(clip.dict, clip.clip)
     if duration <= 0.0 then return false end
-    TaskPlayAnim(a.ped, clip.dict, clip.clip, 7.0, -5.0, a.animationMs, 33, 1.0, false, false, false)
+    TaskPlayAnim(a.ped, clip.dict, clip.clip, 7.0, -5.0, a.animationMs, clip.dwx and 40 or 33, 1.0, false, false, false)
     a.played = true
     a.clipSpeed = math.max(0.35, math.min(1.25, duration / a.flightTime))
     return true
@@ -447,7 +462,16 @@ local function checkDogClip(a, t)
     if not a.played then return end
     local clip = a.clip
     if IsEntityPlayingAnim(a.ped, clip.dict, clip.clip, 3) then
-        if not a.confirmed then
+        if clip.dwx then
+            -- Přeskočíme přípravnou fázi, fyzika už zvedla psa ze země.
+            local platform = clip.clip=='k9_platform'
+            local first,last,total = platform and 21 or 16,platform and 47 or 40,platform and 75 or 67
+            local u = math.min(1.0,t/a.flightTime)
+            SetEntityAnimSpeed(a.ped,clip.dict,clip.clip,0.0)
+            SetEntityAnimCurrentTime(a.ped,clip.dict,clip.clip,(first+(last-first)*u)/total)
+            if not a.confirmed then log('DWX '..clip.clip) end
+            a.confirmed=true
+        elseif not a.confirmed then
             SetEntityAnimSpeed(a.ped, clip.dict, clip.clip, a.clipSpeed)
             a.confirmed = true
             log('K9: GTA potvrdilo přehrávání ' .. clip.dict .. ' / ' .. clip.clip)
@@ -573,9 +597,9 @@ local fallOwner, pose
 local function clearPose()
     if not pose then return end
     if pose.played and samePed(pose) then
-        StopAnimTask(pose.ped, pose.dict, 'gallop', 8.0)
+        StopAnimTask(pose.ped, pose.dict, pose.clip, 8.0)
     end
-    RemoveAnimDict(pose.dict)
+    if pose.dict~=motionDict then RemoveAnimDict(pose.dict) end
     pose = nil
 end
 
@@ -586,6 +610,17 @@ local function clearFallOwner()
     if o and o.changed and DoesEntityExist(o.ped) and GetEntityModel(o.ped)==o.model then
         SetPedConfigFlag(o.ped,164,false)
     end
+end
+
+-- Dokončit tlumení dopadu, bez přepisování polohy nebo fyziky hráče.
+local function finishLanding(p,name,start)
+    local first,count=47,75
+    if name=='k9_jump' then first,count=40,67 end
+    if name=='k9_drop' then first=45 end
+    local u=math.min(1.0,elapsed(start)/220)
+    SetEntityAnimSpeed(p,motionDict,name,0.0)
+    SetEntityAnimCurrentTime(p,motionDict,name,(first+u*(count-first))/count)
+    return u>=1.0
 end
 
 local function guardFall(p, model, family)
@@ -599,6 +634,12 @@ local function guardFall(p, model, family)
         fallOwner = {ped=p,model=model,changed=not GetPedConfigFlag(p,164,true)}
         if fallOwner.changed then SetPedConfigFlag(p,164,true) end
     end
+    if pose and pose.dict==motionDict and pose.played and not airborne(p)
+        and not (current and current.busy) and not IsEntityInWater(p) and not IsPedRagdoll(p)
+        and not IsPedSwimming(p) and not traversing(p) and IsEntityPlayingAnim(p,pose.dict,pose.clip,3) then
+        pose.landed=pose.landed or GetGameTimer()
+        if not finishLanding(p,pose.clip,pose.landed) then return 0 end
+    end
     if not airborne(p) or IsEntityInWater(p) or IsPedSwimming(p) or IsPedSwimmingUnderWater(p)
         or IsPedRagdoll(p) or traversing(p) then
         clearPose()
@@ -611,23 +652,33 @@ local function guardFall(p, model, family)
         return 0
     end
     if not pose then
-        local dict = 'creatures@' .. family .. '@move'
+        local drop = motion(model,'k9_drop')
+        local dict = drop and drop.dict or 'creatures@' .. family .. '@move'
         if not DoesAnimDictExist(dict) then return 0 end
-        pose = {ped=p,model=model,dict=dict,start=GetGameTimer()}
+        pose = {ped=p,model=model,dict=dict,clip=drop and drop.clip or "gallop",start=GetGameTimer()}
         RequestAnimDict(dict)
     end
-    local d = pose.dict
-    if not HasAnimDictLoaded(d) or elapsed(pose.start)<32 then return 0 end
-    if not pose.valid then
-        if GetAnimDuration(d,'gallop') <= 0 then return 0 end
-        pose.valid = true
+    local d, name = pose.dict, pose.clip
+    local ms=elapsed(pose.start)
+    if ms<32 then return 0 end
+    if not HasAnimDictLoaded(d) or not pose.valid and GetAnimDuration(d,name)<=0 then
+        if d==motionDict and ms>160 then
+            RemoveAnimDict(d)
+            pose.dict,pose.clip,pose.valid='creatures@' .. family .. '@move','gallop',false
+            RequestAnimDict(pose.dict)
+        end
+        return 0
     end
-    -- Podržet jedinou fázi psího pohybu bez root motion nebo změny rychlosti.
-    if IsEntityPlayingAnim(p,d,'gallop',3) and pose.played then
-        SetEntityAnimSpeed(p,d,'gallop',0.0)
-        SetEntityAnimCurrentTime(p,d,'gallop',0.42)
+    pose.valid=true
+    if IsEntityPlayingAnim(p,d,name,3) and pose.played then
+        SetEntityAnimSpeed(p,d,name,0.0)
+        local phase = 0.42
+        if d==motionDict then
+            phase=(23+22*math.min(1,ms/430))/75
+        end
+        SetEntityAnimCurrentTime(p,d,name,phase)
     elseif not pose.played or elapsed(pose.played)>250 then
-        TaskPlayAnim(p,d,'gallop',12.0,-8.0,2500,41,0.0,false,false,false)
+        TaskPlayAnim(p,d,name,12.0,-8.0,2500,41,0.0,false,false,false)
         pose.played=GetGameTimer()
     end
     return 0
@@ -638,6 +689,9 @@ local function watchDrop()
     local p = PlayerPedId()
     local model = DoesEntityExist(p) and GetEntityModel(p)
     local dog = model and dogs[modelKey(model)] and allowed(model)
+    if dog and not HasAnimDictLoaded(motionDict) and motion(model,'k9_jump') then
+        RequestAnimDict(motionDict)
+    end
     if landingGuard and not samePed(landingGuard) then restoreRagdoll() end
     local fallDelay = guardFall(p,model,dog and dogs[modelKey(model)])
     local waterDelay = updateWater(p, model)
@@ -663,7 +717,7 @@ SetTimeout(0, watchDrop)
 
 -- K9: zamítnutá hrana ruší pouze přelézání. Běžný odraz má vlastní kontrolu stropu.
 -- Na dopadu vracíme pouze rychlost rozběhu, nikdy sprintový příplatek.
-local function resumeRun(a, travel, speed)
+local function resumeRun(a, travel, speed, landed)
     local p, start = a.ped, GetGameTimer()
     local function moving()
         if not canAct(a) or airborne(p) or traversing(p) or IsEntityInWater(p) then return false end
@@ -674,6 +728,7 @@ local function resumeRun(a, travel, speed)
         local pos = GetEntityCoords(p)
         local wall = readProbe(startProbe(p,pos,pos+travel*(0.65+speed*0.06),0.12))
         if not wall or wall.hit or not moving() or elapsed(start)>=150 then break end
+        if landed then finishLanding(p,a.clip.clip,landed) end
         local v = GetEntityVelocity(p)
         local along = v.x*travel.x + v.y*travel.y
         if along < -0.1 then break end
@@ -688,6 +743,7 @@ local function resumeRun(a, travel, speed)
 end
 
 local function dogJump(a)
+    clearPose()
     local p = a.ped
     local runSpeed = #a.entryVelocity
     local ratio = (runSpeed - Config.RunStart) / math.max(0.1, Config.FullSprint - Config.RunStart)
@@ -701,7 +757,7 @@ local function dogJump(a)
     local runHeight = a.shift and maxHeight or base + (maxHeight-base)*ratio
     requestClip(a)
     local requested = GetGameTimer()
-    while not a.shift and a.clip and not HasAnimDictLoaded(a.clip.dict) and elapsed(requested) < 350 do
+    while not a.shift and a.clip and not a.clip.dwx and not HasAnimDictLoaded(a.clip.dict) and elapsed(requested) < 350 do
         Wait(0)
         if not canLaunch(a) then return end
     end
@@ -724,6 +780,9 @@ local function dogJump(a)
         return
     end
     if plan and not fresh(a, scene) then plan = nil; rise = runHeight end
+    if a.clip and a.clip.dwx and plan and plan.landing.z-scene.feet.z>0.22 then
+        a.clip.clip='k9_platform'
+    end
     local start = GetEntityCoords(p)
     local initial = GetEntityVelocity(p)
     local speed = math.sqrt(2.0 * GRAVITY * rise)
@@ -756,8 +815,8 @@ local function dogJump(a)
     local apexTime = speed / GRAVITY
     local landingHeight = plan and (plan.landing.z - scene.feet.z) or 0.0
     a.flightTime = descentTime(speed, -landingHeight) or 2.0 * apexTime
-    a.animationMs = math.floor(a.flightTime * 1000 + 160)
-    if not a.shift and not startDogClip(a) then log('K9: klip není dostupný.') end
+    a.animationMs = math.floor(a.flightTime * 1000 + 400)
+    if not a.shift and not (a.clip and a.clip.dwx) and not startDogClip(a) then log('K9: klip není dostupný.') end
     local started = GetGameTimer()
     local peak, assisted, crossed = 0.0, false, false
     local assistStart, assistZ, lastTime
@@ -776,9 +835,21 @@ local function dogJump(a)
         local vel = GetEntityVelocity(p)
         peak = math.max(peak, dz)
         -- Odraz končí při přechodu do sestupu. Při pádu nepouštět cval.
-        if vel.z < -0.15 and t > 0.08 then
+        if a.clip and a.clip.dwx then
+            if not a.played and airborne(p) then
+                if not HasAnimDictLoaded(a.clip.dict) and t>0.16 then
+                    RemoveAnimDict(a.clip.dict)
+                    a.dwxFallback=true; a.clip={dict='creatures@rottweiler@move',clip='gallop'}
+                    RequestAnimDict(a.clip.dict)
+                end
+                startDogClip(a)
+                vel=GetEntityVelocity(p)
+            else
+                checkDogClip(a,t)
+            end
+        elseif vel.z < -0.15 and t > 0.08 then
             releaseClip(a)
-        elseif a.shift and a.clip and not a.played and t>=0.045 and t<apexTime*0.6
+        elseif (a.shift or a.dwxFallback) and a.clip and not a.played and t>=0.045 and t<apexTime*0.6
             and airborne(p) and HasAnimDictLoaded(a.clip.dict) then
             startDogClip(a)
             vel = GetEntityVelocity(p)
@@ -798,9 +869,15 @@ local function dogJump(a)
                 local corrected = side + travel*math.sqrt(math.max(0.0,cruising^2-(#side)^2))
                 SetEntityVelocity(p,corrected.x,corrected.y,vel.z)
             end
-        elseif maintain and flew and not air and t>0.12 and math.abs(vel.z)<0.5 then
-            releaseClip(a)
-            if runSpeed>=Config.RunStart then resumeRun(a,travel,runSpeed) end
+        elseif flew and not air and t>0.12 and math.abs(vel.z)<0.5 then
+            local landed = a.clip and a.clip.dwx and a.played and GetGameTimer()
+            if not landed then releaseClip(a) end
+            if maintain and runSpeed>=Config.RunStart then resumeRun(a,travel,runSpeed,landed) end
+            if landed then
+                while canAct(a) and not airborne(p) and not IsEntityInWater(p)
+                    and IsEntityPlayingAnim(p,motionDict,a.clip.clip,3)
+                    and not finishLanding(p,a.clip.clip,landed) do Wait(0) end
+            end
             break
         end
         if dz < -0.10 or dz > rise + 0.45 then break end
@@ -896,7 +973,7 @@ local function guardInput(a, letGameStart)
 end
 
 local function jumpPressed()
-    log('K9 v1.7.3: přijat požadavek na skok.')
+    log('K9 v1.8.0: přijat požadavek na skok.')
     local p = PlayerPedId()
     if not DoesEntityExist(p) or IsPedInAnyVehicle(p, true) then return end
     local model = GetEntityModel(p)
@@ -953,6 +1030,7 @@ RegisterKeyMapping('+ped_jump_action', 'Ped Jump – skok / překonání překá
 AddEventHandler('onResourceStop', function(name)
     if name ~= GetCurrentResourceName() then return end
     stopped = true
+    if HasAnimDictLoaded(motionDict) then RemoveAnimDict(motionDict) end
     clearFallOwner()
     releaseWater()
     restoreRagdoll()
