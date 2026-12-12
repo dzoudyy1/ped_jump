@@ -7,6 +7,11 @@ local retriever = gallop('retriever')
 local smallDog = gallop('pug')
 
 Config = {
+    DogJump = {
+        Height = 0.55, Sprint = 0.85, -- Target height in metres
+        FallGravity = 1.65, -- Gravity multiplier after the apex
+        SitHeight = 0.48, SitSpeed = 1.85, -- metres and m/s
+    },
     GatherMs = 110, -- krátké přikrčení, ve sprintu se zkrátí
     BoundSpeed = 3.9, -- minimální rychlost šikmého odrazu s drženým směrem (m/s)
     DwxMotion = true, -- vlastní animace pouze pro dwxunit
@@ -43,7 +48,6 @@ Config = {
     -- Psi: plynulý přechod od chůze ke sprintu podle rychlosti před odrazem.
     RunStart = 2.0,          -- m/s, začátek bonusu
     FullSprint = 6.5,        -- m/s, od této rychlosti má pes celý bonus
-    SprintHeight = 1.16,     -- cílová výška při sprintu v metrech
     ProtectLanding = true,   -- potlačí ragdoll ve vzduchu a krátce po dopadu
     LandingGraceMs = 350,    -- čas na stabilizaci po doskoku
     -- Název profilu určuje sadu pohybu při skoku. Psi používají přímý odraz.

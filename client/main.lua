@@ -453,7 +453,12 @@ local function airSpeed(a,pos,t,vel)
         a.trim=math.max(0,math.min(speed*0.35,a.trim+math.min(0.55,dt*16)*drift))
     end
     local target=v*(1+a.trim/math.max(speed,0.001))
-    SetEntityVelocity(a.ped,target.x,target.y,vel.z)
+    -- GTA already applies 1 g. Integrate only the extra downward acceleration.
+    local vz=vel.z
+    if vz<0 and dt>0 and dt<0.1 and airborne(a.ped) and not IsEntityInWater(a.ped) then
+        vz=vz-GRAVITY*(a.fallScale-1)*math.min(dt,-vz/GRAVITY)
+    end
+    SetEntityVelocity(a.ped,target.x,target.y,vz)
     return true
 end
 
@@ -914,6 +919,7 @@ local function prepareLeap(a)
     local ms=math.max(1,math.min(dwell*(1-0.65*a.stride),200-elapsed(a.start)))
     if a.object and (a.object.mode=='sed' or a.object.mode=='leh') then ms=460 end
     local ready=a.clip and a.clip.dwx and HasAnimDictLoaded(a.clip.dict) and startDogClip(a)
+    if a.seated and not ready then return false end
     if not ready and not face then return true end
     local start=GetGameTimer()
     local heading=face and GetEntityHeading(p)
@@ -937,6 +943,14 @@ local function prepareLeap(a)
     return true
 end
 
+-- Older installations keep their config.lua. Use the same defaults there.
+local dogTuning=Config.DogJump or {}
+local fallScale=math.max(1,math.min(3,dogTuning.FallGravity or 1.65))
+local function dogFlight(rise,height)
+    if height>rise then return nil end
+    return math.sqrt(2*rise/GRAVITY)+math.sqrt(2*(rise-height)/(GRAVITY*fallScale))
+end
+
 local function dogJump(a)
     clearPose()
     local p = a.ped
@@ -945,21 +959,36 @@ local function dogJump(a)
     ratio = math.max(0.0, math.min(1.0, ratio))
     a.sprint = a.shift or ratio > 0.35
     -- Stejná výška pro všechna plemena. Shift sám psa nerozběhne.
-    local runHeight = Config.JumpHeight + (Config.SprintHeight-Config.JumpHeight)*ratio
+    local runHeight = (dogTuning.Height or 0.55)*(1-ratio)+(dogTuning.Sprint or 0.85)*ratio
     requestClip(a)
     a.stride=ratio
     a.landMs=math.floor(230-115*ratio)
     local wish=a.wish or wishDirection()
-    if wish then
+    if a.seated then
+        if not a.clip or not a.clip.dwx then return end
+        a.object=objects[1]
+        a.clip.clip=a.object.clip
+        local waitStart=GetGameTimer()
+        while not HasAnimDictLoaded(a.clip.dict) do
+            if not canLaunch(a) or elapsed(waitStart)>1500 then return end
+            Wait(0)
+        end
+        if GetAnimDuration(a.clip.dict,a.clip.clip)<=0 then return end
+        local forward=flat(GetEntityForwardVector(p))
+        if #forward<0.01 then return end
+        a.launchDir=forward/#forward
+        a.entryVelocity=a.launchDir*(dogTuning.SitSpeed or 1.85)
+        runHeight=dogTuning.SitHeight or 0.48
+    elseif wish then
         local minSpeed=math.max(0,Config.BoundSpeed or 3.9)
         a.launchDir=wish
         a.entryVelocity=wish*math.max(runSpeed,minSpeed)
     elseif runSpeed>0.15 then
         a.launchDir=a.entryVelocity/runSpeed
     end
-    local scene = Config.AllowClimb and readScene(a) or nil
+    local scene = not a.seated and Config.AllowClimb and readScene(a) or nil
     local plan
-    local pick=chosen(p)
+    local pick=not a.seated and chosen(p)
     if pick and pick.mode=='down' then pick=nil end
     local obj=pick or identify(scene)
     if scene and scene.face and fresh(a, scene) then
@@ -987,10 +1016,14 @@ local function dogJump(a)
     local radius = math.min(0.23, math.max(0.09, (high.x - low.x) * 0.4))
     local head = origin + UP * math.max(radius, high.z - radius + 0.02)
     local rise = runHeight
+    -- Keep reachable object landings even with a lower flat jump.
+    if plan and plan.landing.z-scene.feet.z>0.15 then
+        rise=math.max(rise,math.min(0.78+0.38*ratio,plan.landing.z-scene.feet.z+0.12))
+    end
     -- U cíleného skoku ze stoje volíme vzdálenost podle opory pod tlapkami.
     if plan and a.clip and a.clip.dwx and plan.landing.z-scene.feet.z>0.15 and runSpeed<0.3 then
         local height=plan.landing.z-scene.feet.z
-        local duration=descentTime(math.sqrt(2*GRAVITY*rise),-height)
+        local duration=dogFlight(rise,height)
         if duration and height+0.055<=rise then
             a.entryVelocity=flat(plan.landing-scene.feet)/duration
             a.launchDir=scene.direction
@@ -999,7 +1032,7 @@ local function dogJump(a)
     if plan then
         local along = a.entryVelocity.x*scene.direction.x + a.entryVelocity.y*scene.direction.y
         local height = plan.landing.z-scene.feet.z
-        local time = descentTime(math.sqrt(2*GRAVITY*rise),-height)
+        local time = dogFlight(rise,height)
         if plan.top.z-scene.feet.z+0.055>rise or not time or along*time<scene.distance then plan=nil end
     end
     local ceiling = readProbe(startProbe(p, head, head + UP * rise, radius))
@@ -1034,13 +1067,14 @@ local function dogJump(a)
     protect(p)
     local apexTime = speed / GRAVITY
     local landingHeight = plan and (plan.landing.z - scene.feet.z) or 0.0
-    a.flightTime = descentTime(speed, -landingHeight) or 2.0 * apexTime
+    a.flightTime = dogFlight(rise,landingHeight) or 2.0 * apexTime
     a.animationMs = math.floor(a.flightTime * 1000 + 900)
 
     if not prepareLeap(a) or not canLaunch(a) then return end
     local start=GetEntityCoords(p)
     if plan and runSpeed<0.3 and #flat(start-scene.origin)>0.22 then return end
     a.samplePos,a.sampleT,a.trim,a.originZ=start,0,0,start.z
+    a.fallScale=fallScale
     a.touchZ=start.z+landingHeight
     a.descent=math.max(.01,rise-landingHeight)
     a.lift,a.apex=speed,apexTime
@@ -1112,7 +1146,7 @@ local function dogJump(a)
 end
 
 local function perform(a, letGameStart)
-    if a.physicsOnly and dogs[modelKey(a.model)] then return dogJump(a) end
+    if a.seated or a.physicsOnly and dogs[modelKey(a.model)] then return dogJump(a) end
     if letGameStart and not stillWaitingForTakeoff(a, a.startZ, 65) then
         log('Vstup převzalo GTA nebo se změnil stav hráče.')
         return
@@ -1169,8 +1203,9 @@ local function guardInput(a, letGameStart)
     end)
 end
 
-local function jumpPressed()
-    log('K9 v2.0.0: přijat požadavek na skok.')
+local function jumpPressed(seated)
+    seated = seated == true
+    log('K9 v2.0.1: přijat požadavek na skok.')
     local p = PlayerPedId()
     if not DoesEntityExist(p) or IsPedInAnyVehicle(p, true) then return end
     local model = GetEntityModel(p)
@@ -1178,13 +1213,14 @@ local function jumpPressed()
     if deepWater(p) or IsPedSwimming(p) or IsPedSwimmingUnderWater(p) then return end
     local old = current
     if old and samePed(old) and (old.busy or elapsed(old.start) < old.cooldown or old.held) then
+        if seated then return end
         old.held = true
         maskJump(old)
         return
     end
     if old then releaseClip(old) end
     local a = { ped = p, model = model, start = GetGameTimer(), frame = GetFrameCount(),
-        cooldown = Config.CooldownMs, physicsOnly = physicsOnly[modelKey(model)], held = true, busy = false }
+        cooldown = Config.CooldownMs, physicsOnly = physicsOnly[modelKey(model)], held = not seated, seated = seated, busy = false }
     current = a
     if not canLaunch(a) then
         -- GTA může odraz spustit ještě před callbackem. I tak dodržíme jeho cooldown.
@@ -1199,7 +1235,7 @@ local function jumpPressed()
     if dogs[modelKey(model)] then a.wish=wishDirection() end
     a.busy, a.startZ = true, GetEntityCoords(p).z
     -- První snímek patří standardnímu ovládání GTA, včetně původní volby vault/climb.
-    local letGameStart = not a.physicsOnly and Config.AllowClimb and IsControlEnabled(0, JUMP)
+    local letGameStart = not a.seated and not a.physicsOnly and Config.AllowClimb and IsControlEnabled(0, JUMP)
     guardInput(a, letGameStart)
     CreateThread(function()
         local ok, err = xpcall(perform, debug.traceback, a, letGameStart)
@@ -1210,6 +1246,17 @@ local function jumpPressed()
 end
 
 RegisterCommand('+ped_jump_action', jumpPressed, false)
+RegisterCommand('k9sitjump',function()
+    local p=PlayerPedId()
+    if not manualSafe(p) or #flat(GetEntityVelocity(p))>0.20 then
+        return info('Stand still on dry ground before using /k9sitjump.')
+    end
+    if not motion(GetEntityModel(p),objects[1].clip) then
+        return info('The seated jump requires dwxunit and DWX Motion.')
+    end
+    jumpPressed(true)
+end,false)
+
 RegisterCommand('k9test', function()
     local p = PlayerPedId()
     print(('[ped_jump] model=%s visible=%s alpha=%s control=%s frozen=%s collision=%s ui=%s air=%s task=%s'):format(

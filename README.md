@@ -1,8 +1,14 @@
-# Ped Jump 2.0.0 · FiveM K9
+# Ped Jump 2.0.1 · FiveM K9
 
 Standalone client-side Lua resource for FiveM. Playable dogs can jump from a standstill or a run, clear low obstacles and swim at the surface. Other peds try native jumping or climbing first.
 
-Added 41 DWX object interaction clips and the `/k9obj` and `/k9preview` commands. Airborne speed correction now uses measured horizontal displacement. See the [README](README.md) for controls and limitations.
+Added `/k9sitjump` for stationary DWX dogs. Lowered flat dog jumps to 0.55 m at rest and 0.85 m at full sprint. After the apex, gravity increases to 1.65 times normal during powered dog jumps. Horizontal speed correction remains active until contact.
+
+## Seated jump
+
+Stand still on dry ground as `dwxunit` and type `/k9sitjump`. The dog uses the seated takeoff from clip 01 for 460 ms and springs forward without requiring a target. Leave room in front of the dog. Default height is 0.48 m and forward speed is 1.85 m/s. Normal cooldown and control restrictions apply.
+
+Tune `Config.DogJump` in config.lua. Older configurations use these defaults automatically. The gravity multiplier affects the descent of dog jumps only. Walking off a ledge and swimming are unchanged.
 
 ## Installation
 
@@ -45,13 +51,13 @@ The clips animate bones while physics moves the dog. Only `dwxunit` uses custom 
 
 WASD sets the launch direction relative to the camera. DWX crouches briefly before takeoff. Faster runs retain their speed. Without input the dog keeps its current movement. From a standstill this means a vertical jump.
 
-If you kept an older configuration, add `Config.GatherMs = 110` and `Config.BoundSpeed = 3.9` on separate lines. Set the latter to 0 to disable the minimum or 2.5 for shorter jumps. At 0.78 m high and 3.9 m/s the theoretical range on level ground is 3.11 m.
+If you kept an older configuration, add `Config.GatherMs = 110` and `Config.BoundSpeed = 3.9` on separate lines. Set the latter to 0 to disable the minimum or 2.5 for shorter jumps. Faster descent reduces airtime and range.
 
 [Changelog](CHANGELOG.md)
 
 ## Object interactions
 
-Running increases jump height from 0.78 to 1.16 m. A standing jump onto a platform uses the target position. In flight, the script measures horizontal movement and can compensate by up to 35% of the initial speed. Correction stops after a collision.
+Running increases jump height from 0.55 to 0.85 m. Supported elevated targets can use extra clearance. A standing jump onto a platform uses the target position. In flight, the script measures horizontal movement and can compensate by up to 35% of the initial speed. Correction stops after a collision.
 
 Space selects clips automatically for some beds, sofas, benches, crates and tables. Other surfaces use geometry. You can also choose a clip by number or by its original command alias.
 

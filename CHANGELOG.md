@@ -1,5 +1,9 @@
 # Ped Jump changelog
 
+## 2.0.1
+
+Added `/k9sitjump` for stationary DWX dogs. Lowered flat dog jumps to 0.55 m at rest and 0.85 m at full sprint. After the apex, gravity increases to 1.65 times normal during powered dog jumps. Horizontal speed correction remains active until contact.
+
 ## 2.0.0
 
 Added 41 DWX object interaction clips and the `/k9obj` and `/k9preview` commands. Airborne speed correction now uses measured horizontal displacement. See the [README](README.md) for controls and limitations.
@@ -22,4 +26,4 @@ Shift jumps start without waiting for animations to load. Dogs retain faster run
 
 ## Earlier versions
 
-[1.7.3](https://github.com/dzoudyy1/ped_jump/commit/efc28a6f2d73846c2d997326379d15a323605c43) · [1.8.0](https://github.com/dzoudyy1/ped_jump/commit/cf4f10ef156d2eabeedf3149df76ba2a5cc32e18) · [1.8.1](https://github.com/dzoudyy1/ped_jump/commit/593279f2aa9cf134ab5246be25fa59e9f86c4d5b) · [1.9.0](https://github.com/dzoudyy1/ped_jump/commit/64d80ac7f095fd8fd197646793b10a39ec0e2e9a)
+[1.7.3](https://github.com/dzoudyy1/ped_jump/commit/efc28a6f2d73846c2d997326379d15a323605c43) · [1.8.0](https://github.com/dzoudyy1/ped_jump/commit/cf4f10ef156d2eabeedf3149df76ba2a5cc32e18) · [1.8.1](https://github.com/dzoudyy1/ped_jump/commit/593279f2aa9cf134ab5246be25fa59e9f86c4d5b) · [1.9.0](https://github.com/dzoudyy1/ped_jump/commit/64d80ac7f095fd8fd197646793b10a39ec0e2e9a) · [2.0.0](https://github.com/dzoudyy1/ped_jump/commit/28c3458849fb8401e33c8e481ad12d58755d73d7)
