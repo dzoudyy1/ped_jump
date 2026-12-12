@@ -1,8 +1,8 @@
-# Ped Jump 1.9.0 · FiveM K9
+# Ped Jump 2.0.0 · FiveM K9
 
 Standalone client-side Lua resource for FiveM. Playable dogs can jump from a standstill or a run, clear low obstacles and swim at the surface. Other peds try native jumping or climbing first.
 
-Added camera-relative takeoff, a short crouch and speed-sensitive landings. Holding a direction sets a minimum launch speed of 3.9 m/s. Jumping from rest without directional input produces a vertical jump.
+Added 41 DWX object interaction clips and the `/k9obj` and `/k9preview` commands. Airborne speed correction now uses measured horizontal displacement. See the [README](README.md) for controls and limitations.
 
 ## Installation
 
@@ -48,3 +48,64 @@ WASD sets the launch direction relative to the camera. DWX crouches briefly befo
 If you kept an older configuration, add `Config.GatherMs = 110` and `Config.BoundSpeed = 3.9` on separate lines. Set the latter to 0 to disable the minimum or 2.5 for shorter jumps. At 0.78 m high and 3.9 m/s the theoretical range on level ground is 3.11 m.
 
 [Changelog](CHANGELOG.md)
+
+## Object interactions
+
+Running increases jump height from 0.78 to 1.16 m. A standing jump onto a platform uses the target position. In flight, the script measures horizontal movement and can compensate by up to 35% of the initial speed. Correction stops after a collision.
+
+Space selects clips automatically for some beds, sofas, benches, crates and tables. Other surfaces use geometry. You can also choose a clip by number or by its original command alias.
+
+- `/k9obj` lists the options in F8. Use `/k9preview 1` to preview a clip in place.
+- Use `/k9obj 1` and press Space facing a mattress within 30 seconds. Seated, lying and upward jumps require a reachable surface. Face the long side of a bench.
+- For drops, walk off the edge. For vaults and catches, press Space. These movements can play without a prop.
+- Touch, play, step and rest actions play in place. Position the dog first. Use `/k9obj stop` to cancel.
+
+Clips do not spawn props, control vehicles or lock paws to a surface. Results depend on collision geometry and positioning. Enable Debug and check F8 if a movement fails.
+
+## Clip catalog
+
+IDs match the original concept list. The descriptions indicate the intended motion.
+
+| ID | Command alias | Mode | Intended action |
+| --- | --- | --- | --- |
+| 1 | `postel` | seated | Jump onto a bed from a seated position, tucking the hind paws and landing forepaws first |
+| 2 | `postel_leh` | lying | Push up on the forelegs and jump onto a bed from lying down |
+| 3 | `gauc` | up | Crouch briefly and jump onto a sofa |
+| 4 | `operka` | up | Jump over an armrest and turn on the cushion |
+| 5 | `gauc_dolu` | down | Climb down from a sofa forepaws first |
+| 6 | `postel_dolu` | down | Land softly on a rug after leaving a bed |
+| 7 | `gauc_gauc` | over | Leap between sofas |
+| 12 | `prah` | over | Clear a threshold at a slow walk |
+| 25 | `obrubnik` | up | Step onto a low curb |
+| 26 | `vetev` | over | Lift the front paws over a branch |
+| 27 | `kmen` | over | Tuck the hind legs over a log |
+| 28 | `latka` | over | Arch the back over a bar |
+| 29 | `prikop` | over | Stretch across a ditch |
+| 30 | `kruh` | over | Draw the elbows in through a narrow hoop |
+| 31 | `okno` | over | Tuck the paws through an open window |
+| 32 | `serie` | over | Clear three obstacles with rhythmic steps |
+| 33 | `bedna` | up | Hop onto a low crate |
+| 34 | `zed` | up | Push off near the base of a low wall |
+| 35 | `vysoka_zed` | up | Reach a high edge and push again with the hind legs |
+| 36 | `lavicka` | up | Land on a narrow bench and align the paws |
+| 37 | `kamen` | up | Regain balance on a rock |
+| 39 | `schody` | up | Climb two stairs at a time |
+| 40 | `nedosah` | touch | Miss an edge and return to the ground |
+| 41 | `ocichat` | touch | Sniff the edge before descending |
+| 42 | `schod` | down | Step carefully off a low stair |
+| 43 | `plosina_dolu` | down | Drop from a platform with forelegs extended |
+| 49 | `kufr` | seated | Jump from a sit into an open trunk on cue |
+| 50 | `sedadlo` | up | Jump through a side door onto the rear seat |
+| 51 | `box` | rest | Turn and lie down in a travel crate |
+| 52 | `kufr_dolu` | down | Wait for a cue and jump out of the trunk |
+| 53 | `rampa` | step | Step carefully onto a ramp |
+| 54 | `auto` | touch | Place the forepaws against a vehicle during a search |
+| 55 | `bariera` | over | Clear a low barrier toward the handler |
+| 56 | `stul` | up | Jump onto a worktable and stand still |
+| 58 | `molo` | down | Stretch out in a leap from a dock |
+| 63 | `breh` | up | Pull onto the bank using the forelegs |
+| 66 | `micek` | catch | Leap to catch a ball in the mouth |
+| 67 | `frisbee` | catch | Jump sideways after a frisbee |
+| 68 | `aport` | over | Land while holding a retrieved item |
+| 71 | `hracka` | play | Bounce away from a toy and approach again |
+| 76 | `pelech` | rest | Circle before settling on a dog bed |

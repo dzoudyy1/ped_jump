@@ -314,6 +314,149 @@ local function motion(model,name)
     end
 end
 
+local objects={
+    [1]={alias='postel',mode='sed',clip='k9_obj_01',manual=false},
+    [2]={alias='postel_leh',mode='leh',clip='k9_obj_02',manual=false},
+    [3]={alias='gauc',mode='up',clip='k9_obj_03',manual=false},
+    [4]={alias='operka',mode='up',clip='k9_obj_04',manual=false},
+    [5]={alias='gauc_dolu',mode='down',clip='k9_obj_05',manual=false},
+    [6]={alias='postel_dolu',mode='down',clip='k9_obj_06',manual=false},
+    [7]={alias='gauc_gauc',mode='over',clip='k9_obj_07',manual=false},
+    [12]={alias='prah',mode='over',clip='k9_obj_12',manual=false},
+    [25]={alias='obrubnik',mode='up',clip='k9_obj_25',manual=false},
+    [26]={alias='vetev',mode='over',clip='k9_obj_26',manual=false},
+    [27]={alias='kmen',mode='over',clip='k9_obj_27',manual=false},
+    [28]={alias='latka',mode='over',clip='k9_obj_28',manual=false},
+    [29]={alias='prikop',mode='over',clip='k9_obj_29',manual=false},
+    [30]={alias='kruh',mode='over',clip='k9_obj_30',manual=false},
+    [31]={alias='okno',mode='over',clip='k9_obj_31',manual=false},
+    [32]={alias='serie',mode='over',clip='k9_obj_32',manual=false},
+    [33]={alias='bedna',mode='up',clip='k9_obj_33',manual=false},
+    [34]={alias='zed',mode='up',clip='k9_obj_34',manual=false},
+    [35]={alias='vysoka_zed',mode='up',clip='k9_obj_35',manual=false},
+    [36]={alias='lavicka',mode='up',clip='k9_obj_36',manual=false},
+    [37]={alias='kamen',mode='up',clip='k9_obj_37',manual=false},
+    [39]={alias='schody',mode='up',clip='k9_obj_39',manual=false},
+    [40]={alias='nedosah',mode='touch',clip='k9_obj_40',manual=true},
+    [41]={alias='ocichat',mode='touch',clip='k9_obj_41',manual=true},
+    [42]={alias='schod',mode='down',clip='k9_obj_42',manual=false},
+    [43]={alias='plosina_dolu',mode='down',clip='k9_obj_43',manual=false},
+    [49]={alias='kufr',mode='sed',clip='k9_obj_49',manual=false},
+    [50]={alias='sedadlo',mode='up',clip='k9_obj_50',manual=false},
+    [51]={alias='box',mode='rest',clip='k9_obj_51',manual=true},
+    [52]={alias='kufr_dolu',mode='down',clip='k9_obj_52',manual=false},
+    [53]={alias='rampa',mode='step',clip='k9_obj_53',manual=true},
+    [54]={alias='auto',mode='touch',clip='k9_obj_54',manual=true},
+    [55]={alias='bariera',mode='over',clip='k9_obj_55',manual=false},
+    [56]={alias='stul',mode='up',clip='k9_obj_56',manual=false},
+    [58]={alias='molo',mode='down',clip='k9_obj_58',manual=false},
+    [63]={alias='breh',mode='up',clip='k9_obj_63',manual=false},
+    [66]={alias='micek',mode='catch',clip='k9_obj_66',manual=false},
+    [67]={alias='frisbee',mode='catch',clip='k9_obj_67',manual=false},
+    [68]={alias='aport',mode='over',clip='k9_obj_68',manual=false},
+    [71]={alias='hracka',mode='play',clip='k9_obj_71',manual=true},
+    [76]={alias='pelech',mode='rest',clip='k9_obj_76',manual=true},
+}
+local function isUp(o)
+    return o and (o.mode=='up' or o.mode=='sed' or o.mode=='leh')
+end
+local function platformClip(name)
+    if name=='k9_platform' then return true end
+    return isUp(objects[tonumber(name:match('^k9_obj_(%d+)$') or '')])
+end
+local selected,manual
+local function info(msg)
+    print('[K9] '..msg)
+    TriggerEvent('chat:addMessage',{args={'K9',msg}})
+end
+local function stopManual()
+    if manual and samePed(manual) then StopAnimTask(manual.ped,motionDict,manual.clip,6.0) end
+    manual=nil
+end
+local function chosen(p)
+    if selected and (p~=selected.ped or not samePed(selected) or elapsed(selected.start)>30000) then selected=nil end
+    return selected and objects[selected.id]
+end
+local function manualSafe(p)
+    return DoesEntityExist(p) and allowed(GetEntityModel(p)) and not IsEntityDead(p)
+        and not IsPedInAnyVehicle(p,true) and not IsEntityInWater(p) and not IsPedRagdoll(p)
+        and not IsEntityAttached(p) and not airborne(p) and not traversing(p)
+        and not (current and current.busy) and not uiOpen() and IsPlayerControlOn(PlayerId())
+end
+local function objectCommand(args,preview)
+    local p=PlayerPedId()
+    local token=(args[1] or ''):lower()
+    if token=='stop' then selected=nil;stopManual();return info('Zrušeno.') end
+    local id=tonumber(token)
+    if not id then for k,v in pairs(objects) do if v.alias==token then id=k end end end
+    local o=objects[id]
+    if not o then
+        for i=1,80 do if objects[i] then print(i,objects[i].alias,objects[i].mode) end end
+        return info('Seznam ve F8. Např. /k9obj postel, /k9obj stop, /k9preview 1.')
+    end
+    if not motion(GetEntityModel(p),o.clip) or not manualSafe(p) then return info('Potřebuješ DWX na souši a volné ovládání.') end
+    stopManual()
+    selected=nil
+    if not preview and not o.manual then
+        selected={id=id,ped=p,model=GetEntityModel(p),start=GetGameTimer()}
+        return info(o.alias..(o.mode=='down' and ' – do 30 s sejdi z hrany.' or ' – do 30 s stiskni mezerník.'))
+    end
+    local action={ped=p,model=GetEntityModel(p),clip=o.clip}
+    manual=action
+    CreateThread(function()
+        local start=GetGameTimer()
+        RequestAnimDict(motionDict)
+        while not HasAnimDictLoaded(motionDict) and elapsed(start)<2000 do Wait(20) end
+        if manual~=action then return end
+        if not samePed(action) or not manualSafe(p) or not HasAnimDictLoaded(motionDict) then stopManual();return end
+        local duration=GetAnimDuration(motionDict,o.clip)
+        if duration<=0 then stopManual();return info('Klip se nenačetl.') end
+        TaskPlayAnim(p,motionDict,o.clip,6.0,-5.0,math.ceil(duration*1000),32,1.0,false,false,false)
+        start=GetGameTimer()
+        while manual==action and samePed(action) and manualSafe(p) and elapsed(start)<duration*1000 do Wait(40) end
+        if manual==action then stopManual() end
+    end)
+end
+RegisterCommand('k9obj',function(_,args) objectCommand(args,false) end,false)
+RegisterCommand('k9preview',function(_,args) objectCommand(args,true) end,false)
+
+-- Známé typy mají přednost před odhadem výšky.
+local propIds={}
+for id,names in pairs({
+    [1]={'v_res_msonbed','v_res_tre_bed1','v_res_mbbed','v_res_d_bed'},
+    [3]={'prop_couch_01','prop_couch_03','prop_couch_lg_02','v_res_tre_sofa_s'},
+    [36]={'prop_bench_01a','prop_bench_02','prop_bench_03','prop_bench_06','prop_bench_08'},
+    [33]={'prop_box_wood02a_pu','prop_box_wood05a','prop_box_wood01a'},
+    [56]={'prop_table_03','prop_table_04','prop_table_05'}
+}) do for _,name in ipairs(names) do propIds[modelKey(name)]=id end end
+local function identify(scene)
+    local entity=scene and scene.face and scene.face.entity
+    if entity and entity~=0 and DoesEntityExist(entity) then
+        return objects[propIds[modelKey(GetEntityModel(entity))]]
+    end
+end
+-- Měříme skutečnou rychlost po směru letu. Náraz ukončí korekci.
+local function airSpeed(a,pos,t,vel)
+    local v=a.entryVelocity
+    local speed=#v
+    local dt=t-a.sampleT
+    local delta=flat(pos-a.samplePos)
+    a.sampleT,a.samplePos=t,pos
+    if HasEntityCollidedWithAnything(a.ped) and (pos.z-a.originZ>0.04 or t>0.08) then return false end
+    if dt>0.003 and dt<0.09 and speed>0.2 and t>0.04 then
+        local measured=(delta.x*v.x+delta.y*v.y)/(dt*speed)
+        if measured<0 or measured>speed*2.5 then measured=speed end
+        local drift=speed-measured
+        if #flat(flat(vel)-v)>0.1 and a.trim<0.001 and not a.previousLoss then drift=0 end
+        a.previousLoss=measured<speed*0.995
+        if math.abs(drift)<0.005*speed then drift=0 end
+        a.trim=math.max(0,math.min(speed*0.35,a.trim+math.min(0.55,dt*16)*drift))
+    end
+    local target=v*(1+a.trim/math.max(speed,0.001))
+    SetEntityVelocity(a.ped,target.x,target.y,vel.z)
+    return true
+end
+
 local function customClip(model, name)
     local dict = Config.CustomDictionaries[dogs[modelKey(model)]]
     if dict and DoesAnimDictExist(dict) then return {dict = dict, clip = name, custom = true} end
@@ -464,7 +607,7 @@ local function checkDogClip(a, t)
     if IsEntityPlayingAnim(a.ped, clip.dict, clip.clip, 3) then
         if clip.dwx then
             -- Vrchol klipu sleduje svislou rychlost, kontakt vzdálenost od dopadu.
-            local platform = clip.clip=='k9_platform'
+            local platform = platformClip(clip.clip)
             local first,mid,last,total = platform and 21 or 16,platform and 38 or 28,platform and 47 or 40,platform and 75 or 67
             local vz=GetEntityVelocity(a.ped).z
             local frame
@@ -625,8 +768,9 @@ end
 -- Dokončit tlumení dopadu, bez přepisování polohy nebo fyziky hráče.
 local function finishLanding(p,name,start,ms)
     local first,count=47,75
-    if name=='k9_jump' then first,count=40,67 end
-    if name=='k9_drop' then first=45 end
+    local o=objects[tonumber(name:match('^k9_obj_(%d+)$') or '')]
+    if name=='k9_drop' or (o and o.mode=='down') then first=45
+    elseif not platformClip(name) then first,count=40,67 end
     local u=math.min(1.0,elapsed(start)/(ms or 220))
     SetEntityAnimSpeed(p,motionDict,name,0.0)
     SetEntityAnimCurrentTime(p,motionDict,name,(first+u*(count-first))/count)
@@ -662,7 +806,9 @@ local function guardFall(p, model, family)
         return 0
     end
     if not pose then
-        local drop = motion(model,'k9_drop')
+        local o=chosen(p)
+        local drop = motion(model,o and o.mode=='down' and o.clip or 'k9_drop')
+        if drop and o and o.mode=='down' then selected=nil end
         local dict = drop and drop.dict or 'creatures@' .. family .. '@move'
         if not DoesAnimDictExist(dict) then return 0 end
         pose = {ped=p,model=model,dict=dict,clip=drop and drop.clip or "gallop",start=GetGameTimer()}
@@ -766,6 +912,7 @@ local function prepareLeap(a)
     local face=a.launchDir and math.deg(math.atan(-a.launchDir.x,a.launchDir.y))
     local dwell=math.max(0,math.min(180,Config.GatherMs or 110))
     local ms=math.max(1,math.min(dwell*(1-0.65*a.stride),200-elapsed(a.start)))
+    if a.object and (a.object.mode=='sed' or a.object.mode=='leh') then ms=460 end
     local ready=a.clip and a.clip.dwx and HasAnimDictLoaded(a.clip.dict) and startDogClip(a)
     if not ready and not face then return true end
     local start=GetGameTimer()
@@ -778,9 +925,9 @@ local function prepareLeap(a)
             SetEntityHeading(p,heading+turn*u*u*(3-2*u))
         end
         if ready and IsEntityPlayingAnim(p,a.clip.dict,a.clip.clip,3) then
-            local platform=a.clip.clip=='k9_platform'
+            local platform=platformClip(a.clip.clip)
             local first=platform and 21 or 16
-            local from=(platform and 8 or 2)+a.stride*5
+            local from=ms>300 and 0 or (platform and 8 or 2)+a.stride*5
             SetEntityAnimSpeed(p,a.clip.dict,a.clip.clip,0.0)
             SetEntityAnimCurrentTime(p,a.clip.dict,a.clip.clip,(from+(first-from)*u)/(platform and 75 or 67))
         end
@@ -812,8 +959,26 @@ local function dogJump(a)
     end
     local scene = Config.AllowClimb and readScene(a) or nil
     local plan
+    local pick=chosen(p)
+    if pick and pick.mode=='down' then pick=nil end
+    local obj=pick or identify(scene)
     if scene and scene.face and fresh(a, scene) then
-        local candidate = obstaclePlan(a, scene)
+        -- Úzký sedák ověřit v podélném směru, ne jen na jeho hraně.
+        local candidate
+        if obj==objects[36] then
+            local top=findTop(p,scene)
+            if top then
+                local point=scene.feet+scene.direction*(scene.distance+0.24)
+                local side=vector3(-scene.direction.y,scene.direction.x,0)
+                local supported=true
+                for _,d in ipairs({-0.42,0,0.42}) do
+                    local hit=readProbe(surfaceProbe(p,point+side*d,top.z+0.2,top.z-0.16))
+                    if not walkable(hit) or math.abs(hit.point.z-top.z)>0.1 then supported=false end
+                end
+                if supported then candidate={top=top,landing=vector3(point.x,point.y,top.z),rise=top.z-scene.feet.z+0.25,bench=true} end
+            end
+        end
+        candidate=candidate or obstaclePlan(a, scene)
         if candidate and hasRoom(a, scene, candidate) and fresh(a, scene) then plan = candidate end
     end
     if not canLaunch(a) then return end
@@ -822,7 +987,15 @@ local function dogJump(a)
     local radius = math.min(0.23, math.max(0.09, (high.x - low.x) * 0.4))
     local head = origin + UP * math.max(radius, high.z - radius + 0.02)
     local rise = runHeight
-    -- Na plošinu musí pes doskočit vlastním rozběhem.
+    -- U cíleného skoku ze stoje volíme vzdálenost podle opory pod tlapkami.
+    if plan and a.clip and a.clip.dwx and plan.landing.z-scene.feet.z>0.15 and runSpeed<0.3 then
+        local height=plan.landing.z-scene.feet.z
+        local duration=descentTime(math.sqrt(2*GRAVITY*rise),-height)
+        if duration and height+0.055<=rise then
+            a.entryVelocity=flat(plan.landing-scene.feet)/duration
+            a.launchDir=scene.direction
+        end
+    end
     if plan then
         local along = a.entryVelocity.x*scene.direction.x + a.entryVelocity.y*scene.direction.y
         local height = plan.landing.z-scene.feet.z
@@ -836,8 +1009,22 @@ local function dogJump(a)
         return
     end
     if plan and not fresh(a, scene) then plan = nil end
-    if a.clip and a.clip.dwx and plan and plan.landing.z-scene.feet.z>0.22 then
-        a.clip.clip='k9_platform'
+    if a.clip and a.clip.dwx then
+        local up=plan and plan.landing.z-scene.feet.z>0.15
+        if pick and isUp(pick) and not up then
+            info('Chybí ověřená plocha nebo je hrana příliš vysoko. Zkus jinou pozici.')
+            return
+        end
+        if up then
+            if not isUp(obj) then obj=objects[plan.landing.z-scene.feet.z<0.32 and 25 or 33] end
+        elseif not pick and plan then
+            obj=objects[plan.top.z-scene.feet.z<0.4 and 26 or 28]
+        elseif not pick then obj=nil end
+        if obj then
+            a.object=obj
+            a.clip.clip=obj.clip
+            if pick then selected=nil end
+        end
     end
     local speed = math.sqrt(2.0 * GRAVITY * rise)
     local horizontal = a.entryVelocity
@@ -848,10 +1035,12 @@ local function dogJump(a)
     local apexTime = speed / GRAVITY
     local landingHeight = plan and (plan.landing.z - scene.feet.z) or 0.0
     a.flightTime = descentTime(speed, -landingHeight) or 2.0 * apexTime
-    a.animationMs = math.floor(a.flightTime * 1000 + 400)
+    a.animationMs = math.floor(a.flightTime * 1000 + 900)
 
     if not prepareLeap(a) or not canLaunch(a) then return end
     local start=GetEntityCoords(p)
+    if plan and runSpeed<0.3 and #flat(start-scene.origin)>0.22 then return end
+    a.samplePos,a.sampleT,a.trim,a.originZ=start,0,0,start.z
     a.touchZ=start.z+landingHeight
     a.descent=math.max(.01,rise-landingHeight)
     a.lift,a.apex=speed,apexTime
@@ -892,11 +1081,10 @@ local function dogJump(a)
         local air = airborne(p)
         if air then flew = true end
         if maintain and (air or (not flew and t<0.10)) then
-            -- Při kolizi převezme pohyb GTA. Z nepřesnosti animace neodvozuj nový směr.
-            if HasEntityCollidedWithAnything(p) and (dz>0.04 or t>0.08) then
-                maintain=false
-            elseif math.abs(vel.x-horizontal.x)>0.001 or math.abs(vel.y-horizontal.y)>0.001 then
-                SetEntityVelocity(p,horizontal.x,horizontal.y,vel.z)
+            maintain=airSpeed(a,pos,t,vel)
+            if plan and plan.bench and runSpeed<0.3 and t>apexTime then
+                local u=math.min(1,(t-apexTime)/math.max(.04,a.flightTime-apexTime))
+                SetEntityHeading(p,math.deg(math.atan(-travel.x,travel.y))+90*u)
             end
         elseif flew and not air and t>0.12 and math.abs(vel.z)<0.5 then
             local landed = a.clip and a.clip.dwx and a.played and GetGameTimer()
@@ -982,7 +1170,7 @@ local function guardInput(a, letGameStart)
 end
 
 local function jumpPressed()
-    log('K9 v1.9.0: přijat požadavek na skok.')
+    log('K9 v2.0.0: přijat požadavek na skok.')
     local p = PlayerPedId()
     if not DoesEntityExist(p) or IsPedInAnyVehicle(p, true) then return end
     local model = GetEntityModel(p)
@@ -1005,6 +1193,7 @@ local function jumpPressed()
         log('Vstup zablokoval stav hráče nebo rozhraní.')
         return
     end
+    stopManual()
     a.shift = IsControlPressed(0,21) or IsDisabledControlPressed(0,21)
     a.entryVelocity = flat(GetEntityVelocity(p))
     if dogs[modelKey(model)] then a.wish=wishDirection() end
@@ -1040,6 +1229,7 @@ RegisterKeyMapping('+ped_jump_action', 'Ped Jump – skok / překonání překá
 AddEventHandler('onResourceStop', function(name)
     if name ~= GetCurrentResourceName() then return end
     stopped = true
+    stopManual()
     if HasAnimDictLoaded(motionDict) then RemoveAnimDict(motionDict) end
     clearFallOwner()
     releaseWater()
