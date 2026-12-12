@@ -1,8 +1,8 @@
-# Ped Jump 1.8.1 · FiveM K9
+# Ped Jump 1.9.0 · FiveM K9
 
 Standalone client-side Lua resource for FiveM. Playable dogs can jump from a standstill or a run, clear low obstacles and swim at the surface. Other peds try native jumping or climbing first.
 
-Set jump height to 0.78–1.16 m. Capture both horizontal velocity components when the jump key is pressed and remove the extra forward boost.
+Added camera-relative takeoff, a short crouch and speed-sensitive landings. Holding a direction sets a minimum launch speed of 3.9 m/s. Jumping from rest without directional input produces a vertical jump.
 
 ## Installation
 
@@ -40,5 +40,11 @@ The clips animate bones while physics moves the dog. Only `dwxunit` uses custom 
 - `k9_jump` handles regular and sprint jumps.
 - `k9_platform` handles supported elevated landings.
 - `k9_drop` handles stepping off a ledge without pressing Space.
+
+## Directional jumps
+
+WASD sets the launch direction relative to the camera. DWX crouches briefly before takeoff. Faster runs retain their speed. Without input the dog keeps its current movement. From a standstill this means a vertical jump.
+
+If you kept an older configuration, add `Config.GatherMs = 110` and `Config.BoundSpeed = 3.9` on separate lines. Set the latter to 0 to disable the minimum or 2.5 for shorter jumps. At 0.78 m high and 3.9 m/s the theoretical range on level ground is 3.11 m.
 
 [Changelog](CHANGELOG.md)

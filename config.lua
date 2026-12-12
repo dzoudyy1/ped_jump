@@ -7,6 +7,8 @@ local retriever = gallop('retriever')
 local smallDog = gallop('pug')
 
 Config = {
+    GatherMs = 110, -- krátké přikrčení, ve sprintu se zkrátí
+    BoundSpeed = 3.9, -- minimální rychlost šikmého odrazu s drženým směrem (m/s)
     DwxMotion = true, -- vlastní animace pouze pro dwxunit
     Swim = {
         Enabled = true,   -- Hráčští pedi bez plavání dostanou pomoc na hladině.

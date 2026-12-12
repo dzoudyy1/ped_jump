@@ -140,7 +140,7 @@ end
 local function readScene(a)
     local p, origin = a.ped, GetEntityCoords(a.ped)
     local low, high = GetModelDimensions(a.model)
-    local forward = flat(GetEntityForwardVector(p))
+    local forward = a.launchDir or flat(GetEntityForwardVector(p))
     if #forward < 0.1 then return end
     forward = forward / #forward
     local height = math.max(0.24, high.z - low.z)
@@ -181,7 +181,7 @@ end
 
 local function fresh(a, s)
     if not s or not canLaunch(a) then return false end
-    local dir = GetEntityForwardVector(a.ped)
+    local dir = a.launchDir or GetEntityForwardVector(a.ped)
     if dir.x * s.direction.x + dir.y * s.direction.y < 0.90 then return false end
     local delta = GetEntityCoords(a.ped) - s.origin
     local forward = delta.x * s.direction.x + delta.y * s.direction.y
@@ -463,12 +463,22 @@ local function checkDogClip(a, t)
     local clip = a.clip
     if IsEntityPlayingAnim(a.ped, clip.dict, clip.clip, 3) then
         if clip.dwx then
-            -- Přeskočíme přípravnou fázi, fyzika už zvedla psa ze země.
+            -- Vrchol klipu sleduje svislou rychlost, kontakt vzdálenost od dopadu.
             local platform = clip.clip=='k9_platform'
-            local first,last,total = platform and 21 or 16,platform and 47 or 40,platform and 75 or 67
-            local u = math.min(1.0,t/a.flightTime)
+            local first,mid,last,total = platform and 21 or 16,platform and 38 or 28,platform and 47 or 40,platform and 75 or 67
+            local vz=GetEntityVelocity(a.ped).z
+            local frame
+            if vz>0 and t<a.apex+0.08 then
+                local u=math.max(0,math.min(1,1-vz/a.lift))
+                frame=first+(mid-first)*u
+            else
+                local remaining=GetEntityCoords(a.ped).z-a.touchZ
+                local u=1-math.sqrt(math.max(0,remaining)/a.descent)
+                frame=mid+(last-mid)*math.max(0,math.min(1,u))
+            end
+            a.phase=math.max(a.phase or first,frame)
             SetEntityAnimSpeed(a.ped,clip.dict,clip.clip,0.0)
-            SetEntityAnimCurrentTime(a.ped,clip.dict,clip.clip,(first+(last-first)*u)/total)
+            SetEntityAnimCurrentTime(a.ped,clip.dict,clip.clip,a.phase/total)
             if not a.confirmed then log('DWX '..clip.clip) end
             a.confirmed=true
         elseif not a.confirmed then
@@ -613,11 +623,11 @@ local function clearFallOwner()
 end
 
 -- Dokončit tlumení dopadu, bez přepisování polohy nebo fyziky hráče.
-local function finishLanding(p,name,start)
+local function finishLanding(p,name,start,ms)
     local first,count=47,75
     if name=='k9_jump' then first,count=40,67 end
     if name=='k9_drop' then first=45 end
-    local u=math.min(1.0,elapsed(start)/220)
+    local u=math.min(1.0,elapsed(start)/(ms or 220))
     SetEntityAnimSpeed(p,motionDict,name,0.0)
     SetEntityAnimCurrentTime(p,motionDict,name,(first+u*(count-first))/count)
     return u>=1.0
@@ -728,7 +738,7 @@ local function resumeRun(a, travel, speed, landed)
         local pos = GetEntityCoords(p)
         local wall = readProbe(startProbe(p,pos,pos+travel*(0.65+speed*0.06),0.12))
         if not wall or wall.hit or not moving() or elapsed(start)>=150 then break end
-        if landed then finishLanding(p,a.clip.clip,landed) end
+        if landed then finishLanding(p,a.clip.clip,landed,a.landMs) end
         local v = GetEntityVelocity(p)
         local along = v.x*travel.x + v.y*travel.y
         if along < -0.1 then break end
@@ -742,6 +752,44 @@ local function resumeRun(a, travel, speed, landed)
     end
 end
 
+-- Směr ovládání je vůči kameře. Dvě klávesy nezvyšují rychlost.
+local function wishDirection()
+    local x,y=GetControlNormal(0,30),-GetControlNormal(0,31)
+    if x*x+y*y<0.04 then return end
+    local yaw=math.rad(GetGameplayCamRot(2).z)
+    local v=vector3(x*math.cos(yaw)-y*math.sin(yaw),x*math.sin(yaw)+y*math.cos(yaw),0.0)
+    return v/#v
+end
+
+local function prepareLeap(a)
+    local p=a.ped
+    local face=a.launchDir and math.deg(math.atan(-a.launchDir.x,a.launchDir.y))
+    local dwell=math.max(0,math.min(180,Config.GatherMs or 110))
+    local ms=math.max(1,math.min(dwell*(1-0.65*a.stride),200-elapsed(a.start)))
+    local ready=a.clip and a.clip.dwx and HasAnimDictLoaded(a.clip.dict) and startDogClip(a)
+    if not ready and not face then return true end
+    local start=GetGameTimer()
+    local heading=face and GetEntityHeading(p)
+    repeat
+        if not canLaunch(a) then return false end
+        local u=math.min(1,elapsed(start)/math.max(1,ms))
+        if face then
+            local turn=(face-heading+180)%360-180
+            SetEntityHeading(p,heading+turn*u*u*(3-2*u))
+        end
+        if ready and IsEntityPlayingAnim(p,a.clip.dict,a.clip.clip,3) then
+            local platform=a.clip.clip=='k9_platform'
+            local first=platform and 21 or 16
+            local from=(platform and 8 or 2)+a.stride*5
+            SetEntityAnimSpeed(p,a.clip.dict,a.clip.clip,0.0)
+            SetEntityAnimCurrentTime(p,a.clip.dict,a.clip.clip,(from+(first-from)*u)/(platform and 75 or 67))
+        end
+        if u>=1 then break end
+        Wait(0)
+    until false
+    return true
+end
+
 local function dogJump(a)
     clearPose()
     local p = a.ped
@@ -752,10 +800,15 @@ local function dogJump(a)
     -- Stejná výška pro všechna plemena. Shift sám psa nerozběhne.
     local runHeight = Config.JumpHeight + (Config.SprintHeight-Config.JumpHeight)*ratio
     requestClip(a)
-    local requested = GetGameTimer()
-    while not a.shift and a.clip and not a.clip.dwx and not HasAnimDictLoaded(a.clip.dict) and elapsed(requested) < 350 do
-        Wait(0)
-        if not canLaunch(a) then return end
+    a.stride=ratio
+    a.landMs=math.floor(230-115*ratio)
+    local wish=a.wish or wishDirection()
+    if wish then
+        local minSpeed=math.max(0,Config.BoundSpeed or 3.9)
+        a.launchDir=wish
+        a.entryVelocity=wish*math.max(runSpeed,minSpeed)
+    elseif runSpeed>0.15 then
+        a.launchDir=a.entryVelocity/runSpeed
     end
     local scene = Config.AllowClimb and readScene(a) or nil
     local plan
@@ -786,10 +839,9 @@ local function dogJump(a)
     if a.clip and a.clip.dwx and plan and plan.landing.z-scene.feet.z>0.22 then
         a.clip.clip='k9_platform'
     end
-    local start = GetEntityCoords(p)
     local speed = math.sqrt(2.0 * GRAVITY * rise)
     local horizontal = a.entryVelocity
-    local travel = horizontal / math.max(runSpeed,0.001)
+    local travel = horizontal / math.max(#horizontal,0.001)
     local maintain, flew = true, false
     log(('K9: XY %.2f / %.2f m/s, výška %.2f m'):format(horizontal.x,horizontal.y,rise))
     protect(p)
@@ -797,11 +849,15 @@ local function dogJump(a)
     local landingHeight = plan and (plan.landing.z - scene.feet.z) or 0.0
     a.flightTime = descentTime(speed, -landingHeight) or 2.0 * apexTime
     a.animationMs = math.floor(a.flightTime * 1000 + 400)
-    if not a.shift and not (a.clip and a.clip.dwx) and not startDogClip(a) then log('K9: klip není dostupný.') end
+
+    if not prepareLeap(a) or not canLaunch(a) then return end
+    local start=GetEntityCoords(p)
+    a.touchZ=start.z+landingHeight
+    a.descent=math.max(.01,rise-landingHeight)
+    a.lift,a.apex=speed,apexTime
     local started = GetGameTimer()
-    local peak, assisted, crossed = 0.0, false, false
-    local assistStart, assistZ, lastTime
-    -- Sondy a animace mohou trvat několik snímků. Použij původní X i Y.
+    local peak, assisted = 0.0, false
+    -- Od prvního snímku jediný šikmý odraz. Sestup řídí gravitace.
     SetEntityVelocity(p,horizontal.x,horizontal.y,speed)
     while elapsed(started) < 1800 do
         Wait(0)
@@ -826,7 +882,7 @@ local function dogJump(a)
             end
         elseif vel.z < -0.15 and t > 0.08 then
             releaseClip(a)
-        elseif (a.shift or a.dwxFallback) and a.clip and not a.played and t>=0.045 and t<apexTime*0.6
+        elseif a.clip and not a.played and t>=0.045 and t<apexTime*0.6
             and airborne(p) and HasAnimDictLoaded(a.clip.dict) then
             startDogClip(a)
             vel = GetEntityVelocity(p)
@@ -849,38 +905,19 @@ local function dogJump(a)
             if landed then
                 while canAct(a) and not airborne(p) and not IsEntityInWater(p)
                     and IsEntityPlayingAnim(p,motionDict,a.clip.clip,3)
-                    and not finishLanding(p,a.clip.clip,landed) do Wait(0) end
+                    and not finishLanding(p,a.clip.clip,landed,a.landMs) do Wait(0) end
             end
             break
         end
         if dz < -0.10 or dz > rise + 0.45 then break end
 
-        -- Pokud pohybový systém pohltí impuls, začneme oblouk v právě naměřené
-        -- poloze. V průběhu výstupu nečekáme na další asynchronní měření.
-        if not assisted and t >= 0.04 and t < apexTime * 0.7 and vel.z < 0.55
-            and vel.z > -1.0 and dz < 0.5 * rise and not crossed then
-            assisted = true
-            assistStart, assistZ, lastTime = t, dz, t
-            local retry = maintain and horizontal or flat(vel)
-            SetEntityVelocity(p, retry.x, retry.y, speed)
+        -- Pouze jednou zopakovat celý odraz, když GTA vůbec neopustilo zem.
+        if not assisted and not flew and maintain and t>=0.045 and t<0.16
+            and math.abs(dz)<0.035 and math.abs(vel.z)<0.3 and not HasEntityCollidedWithAnything(p) then
+            assisted=true
+            SetEntityVelocity(p,horizontal.x,horizontal.y,speed)
         end
-        if assisted and ceiling and not crossed then
-            local u = (t - assistStart) / apexTime
-            if u > 0.0 and u < 1.0 then
-                local goal = assistZ + (rise - assistZ) * u * (2.0 - u)
-                local dt = math.min(t - lastTime, 0.05)
-                local lift = math.min(goal - dz, speed * dt)
-                -- Zachováme XY, úlohy i IK. Gravitační sestup necháme na GTA.
-                if lift > 0.002 and vel.z < 0.55 and vel.z > -1.5 then
-                    SetEntityCoordsNoOffset(p, pos.x, pos.y, pos.z + lift, true, true, false)
-                end
-            end
-            lastTime = t
-        end
-        if plan and not crossed and pos.z - scene.origin.z + scene.feet.z > plan.top.z + 0.055 then
-            crossed = true
-        end
-        if t > (assistStart or 0.0) + apexTime + 0.10 and not airborne(p) and math.abs(vel.z) < 0.5 then break end
+        if not flew and t>0.20 then break end
     end
     if not a.confirmed then log('K9: GTA nepotvrdilo animaci.') end
     log(('K9: naměřená výška %.2f m, asistence=%s'):format(peak, tostring(assisted)))
@@ -945,7 +982,7 @@ local function guardInput(a, letGameStart)
 end
 
 local function jumpPressed()
-    log('K9 v1.8.1: přijat požadavek na skok.')
+    log('K9 v1.9.0: přijat požadavek na skok.')
     local p = PlayerPedId()
     if not DoesEntityExist(p) or IsPedInAnyVehicle(p, true) then return end
     local model = GetEntityModel(p)
@@ -970,6 +1007,7 @@ local function jumpPressed()
     end
     a.shift = IsControlPressed(0,21) or IsDisabledControlPressed(0,21)
     a.entryVelocity = flat(GetEntityVelocity(p))
+    if dogs[modelKey(model)] then a.wish=wishDirection() end
     a.busy, a.startZ = true, GetEntityCoords(p).z
     -- První snímek patří standardnímu ovládání GTA, včetně původní volby vault/climb.
     local letGameStart = not a.physicsOnly and Config.AllowClimb and IsControlEnabled(0, JUMP)
