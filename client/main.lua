@@ -749,12 +749,8 @@ local function dogJump(a)
     local ratio = (runSpeed - Config.RunStart) / math.max(0.1, Config.FullSprint - Config.RunStart)
     ratio = math.max(0.0, math.min(1.0, ratio))
     a.sprint = a.shift or ratio > 0.35
-    local family = dogs[modelKey(a.model)]
-    local large = family == 'rottweiler' or family == 'retriever'
-    local base = large and (Config.LargeJumpHeight or 1.10) or Config.JumpHeight
-    local maxHeight = large and (Config.LargeSprintHeight or 1.65) or Config.SprintHeight
-    local boost = large and (Config.LargeSprintBoost or 1.65) or Config.SprintBoost
-    local runHeight = a.shift and maxHeight or base + (maxHeight-base)*ratio
+    -- Stejná výška pro všechna plemena. Shift sám psa nerozběhne.
+    local runHeight = Config.JumpHeight + (Config.SprintHeight-Config.JumpHeight)*ratio
     requestClip(a)
     local requested = GetGameTimer()
     while not a.shift and a.clip and not a.clip.dwx and not HasAnimDictLoaded(a.clip.dict) and elapsed(requested) < 350 do
@@ -772,45 +768,30 @@ local function dogJump(a)
     local low, high = GetModelDimensions(a.model)
     local radius = math.min(0.23, math.max(0.09, (high.x - low.x) * 0.4))
     local head = origin + UP * math.max(radius, high.z - radius + 0.02)
-    local rise = plan and math.max(plan.rise,runHeight) or runHeight
+    local rise = runHeight
+    -- Na plošinu musí pes doskočit vlastním rozběhem.
+    if plan then
+        local along = a.entryVelocity.x*scene.direction.x + a.entryVelocity.y*scene.direction.y
+        local height = plan.landing.z-scene.feet.z
+        local time = descentTime(math.sqrt(2*GRAVITY*rise),-height)
+        if plan.top.z-scene.feet.z+0.055>rise or not time or along*time<scene.distance then plan=nil end
+    end
     local ceiling = readProbe(startProbe(p, head, head + UP * rise, radius))
     if not canLaunch(a) then return end
     if ceiling and ceiling.hit then
         log('K9: nad hlavou je překážka.')
         return
     end
-    if plan and not fresh(a, scene) then plan = nil; rise = runHeight end
+    if plan and not fresh(a, scene) then plan = nil end
     if a.clip and a.clip.dwx and plan and plan.landing.z-scene.feet.z>0.22 then
         a.clip.clip='k9_platform'
     end
     local start = GetEntityCoords(p)
-    local initial = GetEntityVelocity(p)
     local speed = math.sqrt(2.0 * GRAVITY * rise)
-    local forward = flat(GetEntityForwardVector(p))
-    local horizontal = flat(initial)
-    if runSpeed > #horizontal and not HasEntityCollidedWithAnything(p)
-        and a.entryVelocity.x * forward.x + a.entryVelocity.y * forward.y > 0.0 then
-        horizontal = a.entryVelocity
-    end
-    if #horizontal < 0.25 then
-        horizontal = forward * math.min(0.85, Config.JumpForwardSpeed)
-    end
-    if a.shift then
-        -- Stejné složky X/Y (v součtu v rovině) a Z, rychlejší běh nebrzdíme.
-        local direction = forward / math.max(#forward,0.001)
-        local entry = a.entryVelocity.x*direction.x+a.entryVelocity.y*direction.y
-        if entry > 0.5*runSpeed and runSpeed > 0.25 then direction = a.entryVelocity/runSpeed end
-        local target = math.max(speed, math.max(runSpeed,#horizontal) + boost*ratio)
-        horizontal = direction*target
-    elseif (not plan or large) and ratio > 0.0 and #horizontal > 0.25 then
-        horizontal = horizontal + horizontal / #horizontal * (boost * ratio)
-    end
-    log(('K9: rozběh %.2f m/s, výška %.2f m, vodorovně %.2f m/s'):format(runSpeed, rise, #horizontal))
-    a.keepSpeed = a.shift or runSpeed > 0.25
-    local travel = horizontal / math.max(#horizontal, 0.001)
-    local maintain = a.keepSpeed
-    local cruising = #horizontal
-    local flew = false
+    local horizontal = a.entryVelocity
+    local travel = horizontal / math.max(runSpeed,0.001)
+    local maintain, flew = true, false
+    log(('K9: XY %.2f / %.2f m/s, výška %.2f m'):format(horizontal.x,horizontal.y,rise))
     protect(p)
     local apexTime = speed / GRAVITY
     local landingHeight = plan and (plan.landing.z - scene.feet.z) or 0.0
@@ -820,12 +801,8 @@ local function dogJump(a)
     local started = GetGameTimer()
     local peak, assisted, crossed = 0.0, false, false
     local assistStart, assistZ, lastTime
-    if a.shift then
-        -- V obou osách ve stejném snímku. Nepřičítat další impulz.
-        SetEntityVelocity(p,horizontal.x,horizontal.y,speed)
-    else
-        impulse(p, horizontal + UP * speed - GetEntityVelocity(p))
-    end
+    -- Sondy a animace mohou trvat několik snímků. Použij původní X i Y.
+    SetEntityVelocity(p,horizontal.x,horizontal.y,speed)
     while elapsed(started) < 1800 do
         Wait(0)
         if not canAct(a) or traversing(p) then break end
@@ -858,16 +835,12 @@ local function dogJump(a)
         end
         local air = airborne(p)
         if air then flew = true end
-        if maintain and (air or (a.shift and not flew and t<0.10)) then
-            local facing = GetEntityForwardVector(p)
-            local along = vel.x*travel.x+vel.y*travel.y
-            if facing.x*travel.x+facing.y*travel.y < 0.75 or along < -0.1
-                or (HasEntityCollidedWithAnything(p) and along < cruising*0.5 and (not a.shift or t>0.08)) then
-                maintain = false
-            elseif t <= a.flightTime+0.12 and #flat(vel)<cruising-0.05 then
-                local side = flat(vel)-travel*along
-                local corrected = side + travel*math.sqrt(math.max(0.0,cruising^2-(#side)^2))
-                SetEntityVelocity(p,corrected.x,corrected.y,vel.z)
+        if maintain and (air or (not flew and t<0.10)) then
+            -- Při kolizi převezme pohyb GTA. Z nepřesnosti animace neodvozuj nový směr.
+            if HasEntityCollidedWithAnything(p) and (dz>0.04 or t>0.08) then
+                maintain=false
+            elseif math.abs(vel.x-horizontal.x)>0.001 or math.abs(vel.y-horizontal.y)>0.001 then
+                SetEntityVelocity(p,horizontal.x,horizontal.y,vel.z)
             end
         elseif flew and not air and t>0.12 and math.abs(vel.z)<0.5 then
             local landed = a.clip and a.clip.dwx and a.played and GetGameTimer()
@@ -906,7 +879,6 @@ local function dogJump(a)
         end
         if plan and not crossed and pos.z - scene.origin.z + scene.feet.z > plan.top.z + 0.055 then
             crossed = true
-            crossEdge(a, scene, plan)
         end
         if t > (assistStart or 0.0) + apexTime + 0.10 and not airborne(p) and math.abs(vel.z) < 0.5 then break end
     end
@@ -973,7 +945,7 @@ local function guardInput(a, letGameStart)
 end
 
 local function jumpPressed()
-    log('K9 v1.8.0: přijat požadavek na skok.')
+    log('K9 v1.8.1: přijat požadavek na skok.')
     local p = PlayerPedId()
     if not DoesEntityExist(p) or IsPedInAnyVehicle(p, true) then return end
     local model = GetEntityModel(p)

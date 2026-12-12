@@ -1,8 +1,8 @@
-# Ped Jump 1.8.0 · FiveM K9
+# Ped Jump 1.8.1 · FiveM K9
 
 Standalone client-side Lua resource for FiveM. Playable dogs can jump from a standstill or a run, clear low obstacles and swim at the surface. Other peds try native jumping or climbing first.
 
-Added the first DWX Motion pack with `k9_jump`, `k9_drop` and `k9_platform` in `stream/dwx_k9_motion.ycd`. Sprint jumps use the standard jump timing.
+Set jump height to 0.78–1.16 m. Capture both horizontal velocity components when the jump key is pressed and remove the extra forward boost.
 
 ## Installation
 
@@ -30,15 +30,6 @@ Back up `config.lua` before updating. Run `restart ped_jump` after editing it.
 ## Compatibility and testing
 
 Profiles cover Shepherds, Huskies, Retrievers, Rottweilers, Chop, Pugs, Poodles, Westies and the optional `dwxunit` model. Models, textures, menus and server files are supplied separately. Test flat jumps, running landings, drops, low ceilings, swimming and shore exits in FiveM. Check head position and paw movement on custom rigs.
-
-## Jump targets on level ground
-
-| Profile | Standing | Sprint | Running bonus |
-| --- | ---: | ---: | ---: |
-| rottweiler, retriever | 1.10 m | 1.65 m | up to 1.65 m/s |
-| pug | 0.78 m | 1.16 m | up to 0.85 m/s |
-
-Holding Shift sets forward speed at least as high as upward speed. Releasing W or turning sharply cancels speed recovery on landing.
 
 ## DWX Motion
 

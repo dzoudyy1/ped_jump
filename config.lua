@@ -39,14 +39,9 @@ Config = {
 
     -- Rozměry jsou v metrech. Tyto hodnoty ovlivňují pouze fyzikální náhradu.
     -- Psi: plynulý přechod od chůze ke sprintu podle rychlosti před odrazem.
-    -- Velcí psi včetně DWX, ovčáka, huskyho a retrívra
-    LargeJumpHeight = 1.10,   -- výška z místa v metrech
-    LargeSprintHeight = 1.65, -- výška při plném sprintu
-    LargeSprintBoost = 1.65,  -- vodorovný bonus v m/s pouze za letu
     RunStart = 2.0,          -- m/s, začátek bonusu
     FullSprint = 6.5,        -- m/s, od této rychlosti má pes celý bonus
     SprintHeight = 1.16,     -- cílová výška při sprintu v metrech
-    SprintBoost = 0.85,      -- přídavek k vodorovné rychlosti v m/s
     ProtectLanding = true,   -- potlačí ragdoll ve vzduchu a krátce po dopadu
     LandingGraceMs = 350,    -- čas na stabilizaci po doskoku
     -- Název profilu určuje sadu pohybu při skoku. Psi používají přímý odraz.
